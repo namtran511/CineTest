@@ -2,11 +2,20 @@
 
 Nguồn triển khai là nhánh main của namtran511/CineTest. Worker cinetest dùng địa chỉ https://cinetest.<subdomain>.workers.dev của tài khoản Cloudflare. Bật tên miền phụ workers.dev trước lần phát hành đầu tiên.
 
-## Kết nối bằng Workers Builds
+## GitHub Actions
 
-Trong Workers & Pages, kết nối GitHub với kho CineTest, chọn nhánh main, thư mục gốc và tên Worker cinetest. Chỉ bật tự động triển khai nhánh main. Chọn Node.js 24, đặt lệnh build là `npm ci && npm run check && npm run build:cloudflare` và lệnh phát hành là `npm run deploy:cloudflare`.
+Workflow [Deploy CineTest](https://github.com/namtran511/CineTest/actions/workflows/cinetest.yml) tự chạy khi có commit trên main. Không bật thêm Workers Builds cho cùng Worker.
 
-Cấp quyền Workers Scripts Edit và D1 Edit trong đúng tài khoản cho token triển khai. Đặt hai biến bí mật của môi trường build là INITIAL_ADMIN_EMAIL và INITIAL_ADMIN_PASSWORD (16 đến 128 ký tự, không có khoảng trắng đầu hoặc cuối). Tập lệnh gửi hai giá trị dưới dạng Worker Secrets để khởi tạo quản trị viên. Thay biến sau khi đã khởi tạo không đổi mật khẩu trong D1. Không lưu thông tin đăng nhập trong Git.
+Trong [Actions Secrets](https://github.com/namtran511/CineTest/settings/secrets/actions), thêm bốn repository secrets sau.
+
+| Tên | Giá trị |
+| --- | --- |
+| CLOUDFLARE_ACCOUNT_ID | ID tài khoản Cloudflare có miền phụ workers.dev |
+| CLOUDFLARE_API_TOKEN | Token giới hạn ở tài khoản đích, quyền Workers Scripts Edit và D1 Edit |
+| INITIAL_ADMIN_EMAIL | Email đăng nhập quản trị viên lần đầu |
+| INITIAL_ADMIN_PASSWORD | Mật khẩu riêng từ 16 đến 128 ký tự, không có khoảng trắng đầu hoặc cuối |
+
+Sau khi thêm secrets, chọn Run workflow trên main để phát hành lần đầu. Tập lệnh gửi hai biến INITIAL_ADMIN dưới dạng Worker Secrets. Đổi giá trị sau khi đã tạo tài khoản trong D1 không đổi mật khẩu đã lưu. Không đưa khóa hoặc mật khẩu vào Git.
 
 ## Kiểm tra
 
