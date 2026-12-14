@@ -1,71 +1,15 @@
-# Deploy CineStar từ GitHub lên Cloudflare Workers
+# CineTest trên Cloudflare Workers
 
-Repo: https://github.com/namtran511/CineStar
+Nguồn triển khai là nhánh main của namtran511/CineTest. Worker cinetest dùng địa chỉ https://cinetest.<subdomain>.workers.dev của tài khoản Cloudflare. Bật tên miền phụ workers.dev trước lần phát hành đầu tiên.
 
-Đây là ứng dụng có API và D1, dùng **Workers**, không phải GitHub Pages.
-Repo chứa nội dung thư mục `cineverse` ở cấp gốc.
+## Kết nối bằng Workers Builds
 
-## 1. Tạo Worker và nhập Secrets trước khi chạy web
+Trong Workers & Pages, kết nối GitHub với kho CineTest, chọn nhánh main, thư mục gốc và tên Worker cinetest. Chỉ bật tự động triển khai nhánh main. Chọn Node.js 24, đặt lệnh build là `npm ci && npm run check && npm run build:cloudflare` và lệnh phát hành là `npm run deploy:cloudflare`.
 
-Trong Cloudflare Workers & Pages, tạo Worker tên `cinestar` (có thể bắt đầu bằng Hello World).
-Vào Settings → Variables and Secrets, thêm:
+Cấp quyền Workers Scripts Edit và D1 Edit trong đúng tài khoản cho token triển khai. Đặt hai biến bí mật của môi trường build là INITIAL_ADMIN_EMAIL và INITIAL_ADMIN_PASSWORD (16 đến 128 ký tự, không có khoảng trắng đầu hoặc cuối). Tập lệnh gửi hai giá trị dưới dạng Worker Secrets để khởi tạo quản trị viên. Thay biến sau khi đã khởi tạo không đổi mật khẩu trong D1. Không lưu thông tin đăng nhập trong Git.
 
-| Tên | Loại | Giá trị |
-| --- | --- | --- |
-| `GEMINI_API_KEY` | Secret | Khóa Gemini mới của bạn |
-| `INITIAL_ADMIN_EMAIL` | Secret | Email dùng đăng nhập admin |
-| `INITIAL_ADMIN_PASSWORD` | Secret | Mật khẩu riêng, 16–128 ký tự, không có khoảng trắng đầu/cuối |
-| `MAPBOX_PUBLIC_TOKEN` | Text | Token Mapbox `pk...` đã giới hạn tên miền |
+## Kiểm tra
 
-Nhập các giá trị trực tiếp trên Cloudflare, không gửi qua chat hay commit vào Git.
-`APP_ENV=production` và model Gemini đã có trong `cloudflare.production.json`.
-Không đặt khóa Gemini trong biến `VITE_*` hoặc `NEXT_PUBLIC_*`.
-Secrets trên đây là biến **runtime**, không phải biến Build.
+Lệnh `npm run deploy:cloudflare -- --dry-run` chỉ kiểm tra gói sau khi build. Khi triển khai thật, tập lệnh tìm hoặc tạo D1 cinetest-db, thay mã giữ chỗ bằng UUID thật trong bản dựng, áp dụng các migration còn thiếu rồi phát hành Worker. Dữ liệu tại máy phát triển không được đưa lên. Kiểm tra trang chủ và /api/bootstrap trên URL do Wrangler trả về. Tài khoản mẫu không hoạt động trên production.
 
-Lần truy cập đầu tiên sau migrations tạo duy nhất admin theo Secrets. Không tự tạo danh mục mẫu trên production.
-Không tạo ba tài khoản demo trên production; đăng nhập/session của các ID demo bị chặn.
-Sau khi admin đã được tạo, có thể xóa hai Secrets `INITIAL_ADMIN_*`.
-Thay Secrets sau đó không tự đổi mật khẩu tài khoản đã lưu trong database.
-
-## 2. Kết nối GitHub và cấu hình Build
-
-Worker `cinestar` → Settings → Builds → kết nối repo `namtran511/CineStar`.
-
-- Production branch: `main`.
-- Root directory: `/` (file `package.json` nằm ngay cấp gốc repo).
-- Build command: `npm run build:cloudflare`.
-- Deploy command: `npm run db:migrate:remote && npm run deploy:cloudflare`.
-- Build variable: `NODE_VERSION=22.16.0`.
-- Chỉ bật deploy nhánh production lúc đầu; preview cần database riêng.
-
-Cloudflare cần quyền deploy Worker và chạy migrations D1. Nếu token build tự tạo thiếu quyền D1,
-chỉnh token trong Cloudflare với quyền D1 Edit cho đúng tài khoản, không lưu token vào repo.
-
-Database `cinestar-db` đã khai báo trong `cloudflare.production.json`.
-Database ID là định danh công khai, không phải mật khẩu.
-Migrations chạy trước deploy và có bảng theo dõi các migration đã áp dụng.
-Lần cài đặt này dùng D1 mới; dữ liệu tài khoản, vé và nhật ký local không được upload.
-
-## 3. Kiểm tra sau deploy
-
-Mở URL `workers.dev` do Cloudflare cung cấp, kiểm tra trang chủ, đăng nhập admin bằng thông tin ở bước 1,
-đăng ký khách hàng, AI Gemini và bản đồ. Thêm URL đó vào allowed URLs của token Mapbox.
-Token Mapbox công khai vẫn nhìn thấy trên trình duyệt; khóa Gemini chỉ dùng tại server.
-
-## Chạy local
-
-Giữ `npm run dev`, `npm run db:init` và `.dev.vars` như trước.
-`npm run build` là build local; deploy script từ chối build không có cấu hình production.
-`npm run deploy:cloudflare -- --dry-run` kiểm tra gói deploy mà không xuất bản.
-
-## Bảo mật source
-
-Không commit `.dev.vars`, `.env*` thực, `.wrangler`, database SQLite, log, ảnh QA hoặc build output.
-Chỉ commit các file `.example` có giá trị trống/mẫu. Gitignore không loại bí mật từng commit trong lịch sử;
-cần kiểm tra lịch sử trước push. Repo private không thay thế việc giữ khóa ở Secrets.
-
-Tài liệu chính thức:
-- https://developers.cloudflare.com/workers/configuration/secrets/
-- https://developers.cloudflare.com/workers/ci-cd/builds/configuration/
-- https://developers.cloudflare.com/d1/reference/migrations/
-- https://docs.mapbox.com/accounts/guides/tokens/
+Thiết lập APP_URL theo địa chỉ workers.dev thực tế. Email, SePay và Gemini cần cấu hình runtime riêng theo tài liệu từng dịch vụ. Dùng duy nhất một hệ thống tự triển khai để tránh chạy migration đồng thời.

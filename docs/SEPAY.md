@@ -1,4 +1,4 @@
-# Thanh toán SePay cho starstart.world
+# Thanh toán SePay cho cinetest.<subdomain>.workers.dev
 
 **Từ migration 0022**, xem [quy trình hiện hành](QUY-TRINH.md) trước khi áp dụng tài liệu này.
 
@@ -6,16 +6,16 @@ Website tạo đơn chờ thanh toán, hiển thị VietQR theo số tiền do m
 
 ## 1. Cloudflare
 
-Các biến công khai đã nằm trong `cloudflare.production.json`:
+Đặt các biến sau tại Worker khi bật SePay:
 
 ```text
 PAYMENT_MODE=sepay
 SEPAY_BANK=MBBank
-SEPAY_ACCOUNT_NUMBER=0386492164
-SEPAY_ACCOUNT_NAME=TRAN VE NAM
+SEPAY_ACCOUNT_NUMBER=<so-tai-khoan>
+SEPAY_ACCOUNT_NAME=<ten-chu-tai-khoan>
 ```
 
-Thêm **runtime Secret** `SEPAY_WEBHOOK_SECRET` ở Cloudflare → Workers & Pages → `cinestar` → Settings → Variables and Secrets. Dùng chuỗi ngẫu nhiên tối thiểu 32 ký tự và cùng một giá trị trong phần HMAC của SePay. Không đặt secret trong Build variables, Git, `NEXT_PUBLIC_*` hay `VITE_*`.
+Thêm **runtime Secret** `SEPAY_WEBHOOK_SECRET` ở Cloudflare → Workers & Pages → `cinetest` → Settings → Variables and Secrets. Dùng chuỗi ngẫu nhiên tối thiểu 32 ký tự và cùng một giá trị trong phần HMAC của SePay. Không đặt secret trong Build variables, Git, `NEXT_PUBLIC_*` hay `VITE_*`.
 
 Nếu CLI đã đăng nhập Cloudflare, có thể chuẩn bị và tải secret mà không in giá trị ra terminal:
 
@@ -26,15 +26,14 @@ node scripts/setup-sepay.mjs --upload-secret
 
 `sepay:setup` lưu secret trong `.dev.vars` bị Git bỏ qua. Script không đổi secret đã tồn tại. Nếu file đang có `PAYMENT_MODE=demo`, đổi thành `sepay` để thử QR local. Không dùng chung secret giữa môi trường test và production khi vận hành thật.
 
-Deploy theo cấu hình GitHub → Cloudflare hiện có (nhánh `main`). Build command `npm run build:cloudflare`; deploy command `npm run db:migrate:remote && npm run deploy:cloudflare`. Migration `0008_sepay_payments.sql` chỉ bổ sung schema và trigger, giữ các đơn cũ. Hoặc sau khi đăng nhập CLI:
+Deploy theo cấu hình GitHub → Cloudflare hiện có (nhánh `main`). Build command `npm run build:cloudflare`; deploy command `npm run deploy:cloudflare`. Migration `0008_sepay_payments.sql` chỉ bổ sung schema và trigger, giữ các đơn cũ. Hoặc sau khi đăng nhập CLI:
 
 ```powershell
 npm run build:cloudflare
-npm run db:migrate:remote
 npm run deploy:cloudflare
 ```
 
-Kiểm tra GET `https://starstart.world/api/payments/sepay/webhook`: sau khi deploy và cấu hình đúng trả `{"provider":"sepay","mode":"sepay","configured":true}`. GET chỉ kiểm tra cấu hình, không xác nhận đã nhận webhook từ ngân hàng. Thiếu secret thì `configured:false`, POST trả 503 và khách chưa được tạo đơn chuyển khoản.
+Kiểm tra GET `https://cinetest.<subdomain>.workers.dev/api/payments/sepay/webhook`: sau khi deploy và cấu hình đúng trả `{"provider":"sepay","mode":"sepay","configured":true}`. GET chỉ kiểm tra cấu hình, không xác nhận đã nhận webhook từ ngân hàng. Thiếu secret thì `configured:false`, POST trả 503 và khách chưa được tạo đơn chuyển khoản.
 
 ## 2. Cấu hình mã thanh toán trong SePay
 
@@ -54,7 +53,7 @@ Ví dụ `CV12AB34CD56`. Test mode và Live có cấu hình riêng.
 | Trường | Giá trị |
 |---|---|
 | Tên | Thanh toán vé CineStar |
-| URL nhận webhook | `https://starstart.world/api/payments/sepay/webhook` |
+| URL nhận webhook | `https://cinetest.<subdomain>.workers.dev/api/payments/sepay/webhook` |
 | Loại giao dịch | Tiền vào |
 | Định dạng | JSON (`application/json`) |
 | Tự động gửi lại khi server lỗi | Bật |

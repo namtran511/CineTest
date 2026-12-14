@@ -18,7 +18,7 @@ APP_URL=http://localhost:5173
 
 `APP_URL` ở production phải là địa chỉ HTTPS thực tế của web, dùng cho liên kết trong email. Có thể đặt `CINEMA_EMAIL` là email hỗ trợ thật. Sinh secret tại máy bằng `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`, rồi giữ trong môi trường riêng của bạn.
 
-3. Chạy `npm run db:init` để áp dụng migration `0007_email_notifications.sql`, khởi động lại server. Với Cloudflare production, chạy `npm run db:migrate:remote` trước khi triển khai bản mới.
+3. Chạy `npm run db:init` để áp dụng migration `0007_email_notifications.sql`, khởi động lại server. Với Cloudflare production, lệnh `npm run deploy:cloudflare` tự áp dụng migration trước khi phát hành.
 4. Kiểm tra **Admin → Thông báo email**. “Đã cấu hình” chỉ kiểm tra đủ biến; dùng một tài khoản email bạn quản lý để kiểm tra việc nhận mã thật sau khi thiết lập.
 
 Tên miền thử `resend.dev` chỉ gửi đến email của chủ tài khoản Resend; để khách khác nhận được cần tên miền riêng đã xác minh. Tham khảo [giới hạn tên miền thử](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain), [Send Email API](https://resend.com/docs/api-reference/emails/send-email).
