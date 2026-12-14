@@ -102,7 +102,7 @@ check((await jobs.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE kind='ca
 await runEmailJobs(jobEnv,jobOptions);
 check(inbox.messages.at(-1).payload.subject.includes('Đã hủy'),'cancellation notification is sent');
 
-jobs.sqlite.exec("INSERT INTO promotions VALUES ('promo','EMAIL10',10,0,1)");
+jobs.sqlite.exec("INSERT INTO promotions(id,code,discount_percent,min_total,active) VALUES ('promo','EMAIL10',10,0,1)");
 check((await jobs.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE kind='promotion'").first()).n===1,'promotion targets only verified opted-in members');
 jobs.sqlite.exec("UPDATE promotions SET active=0 WHERE id='promo'; UPDATE promotions SET active=1 WHERE id='promo'");
 check((await jobs.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE kind='promotion'").first()).n===1,'reactivating the same promotion does not duplicate notifications');

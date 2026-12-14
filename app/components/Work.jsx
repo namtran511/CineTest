@@ -5,6 +5,7 @@ import { preview } from "@/lib/schedule";
 import { quote } from "@/lib/pricing";
 import { operation } from "./Operations";
 import "./work.css";
+import Counter from "./Counter";
 import WeekRoster from "./WeekRoster";
 export const money = (n) => Number(n).toLocaleString("vi-VN") + " đ";
 export const when = (v) => new Date(v).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
@@ -79,6 +80,8 @@ function Field({ label, name, type = "text", value, min = 0, optional = false, o
 const options = (rows) => Object.fromEntries(rows.map((x) => [x.id, x.name || x.title || x.id]));
 const reason = <Field name="reason" label="Lý do" />;
 export const states = {
+  expired: "Hết hạn",
+  withdrawn: "Đã rút",
   requested: "Chờ duyệt",
   due: "Chờ chi",
   paid: "Đã hoàn",
@@ -99,7 +102,7 @@ export default function Work({ user, data, refresh }) {
     return () => {
       live = false;
     };
-  }, [user]);
+  }, [user, data]);
   if (!info) return <p role="status">{err || "Đang tải nghiệp vụ…"}</p>;
   async function send(payload) {
     const r = await work(payload);
@@ -117,6 +120,7 @@ export default function Work({ user, data, refresh }) {
   return (
     <section className="work">
       <h2>Điều hành rạp</h2>
+      <Counter info={info} user={user} data={data} save={save} />
       <details>
         <summary>Lịch làm việc & bàn giao</summary>
         {info.discrepancies.map((x) => (
@@ -192,9 +196,11 @@ export default function Work({ user, data, refresh }) {
                 label="Ca đang làm (khi mở)"
                 optional
                 options={{
-                  "": "Không gắn lịch",
+                  "": "Thu/nộp hoặc admin mở quỹ",
                   ...Object.fromEntries(
-                    info.roster.filter((x) => x.worker === user.id).map((x) => [x.id, when(x.start)]),
+                    info.roster
+                      .filter((x) => x.worker === user.id && x.duty === "sales")
+                      .map((x) => [x.id, when(x.start)]),
                   ),
                 }}
               />
@@ -387,16 +393,19 @@ export default function Work({ user, data, refresh }) {
                 {x.code} · {money(x.amount)} · {states[x.state]}
               </b>
               <p>
-                Hồ sơ {x.id} · {when(x.created)} · {x.reason || "Chênh lệch sau đổi vé"}
+                Hồ sơ {x.id} · {when(x.created)} ·{" "}
+                {x.reason || (x.kind === "combo" ? "Combo chưa giao" : "Chênh lệch sau đổi vé")}
               </p>
               <p>
                 Thực thu {money(x.received)} · Đã hoàn {money(x.returned)} · Ưu đãi {money(x.discount_amount)}{" "}
                 · Đã dùng {x.points_spent} điểm · {x.delivered_at ? "Đã giao hàng" : "Chưa giao hàng"}
               </p>
               <p>
-                {x.kind === "full"
-                  ? "Hoàn nguyên đơn thay " + x.seats + " vé bồi thường"
-                  : "Chỉ hoàn chênh lệch, vé mới vẫn còn hiệu lực"}{" "}
+                {x.kind === "combo"
+                  ? "Hoàn phần combo chưa giao"
+                  : x.kind === "full"
+                    ? "Hoàn nguyên đơn thay " + x.seats + " vé bồi thường"
+                    : "Chỉ hoàn chênh lệch, vé mới vẫn còn hiệu lực"}{" "}
                 {x.document && " · Chứng từ " + x.document}
               </p>
               {can(user, "approve") && x.state === "requested" && x.author !== user.id && (

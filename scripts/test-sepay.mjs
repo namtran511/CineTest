@@ -50,7 +50,7 @@ function order({ points = 0, birthday = false, reward = false, total = 100000 } 
     const expires = Date.now() + 600000;
     sqlite.prepare("INSERT INTO seat_hold_sessions VALUES (?,'user','show',?,?)").run(token, expires - 600000, expires);
     sqlite.prepare("INSERT INTO seat_holds VALUES (?,?,'show',?)").run(`seat-${index}`, token, seat);
-    if (reward) sqlite.prepare("INSERT INTO membership_rewards(id,user_id,reward_key,name,type,points_cost,code,status,created_at) VALUES (?,'user','ticket','Ticket','ticket',120,?,'used',?)").run(`reward-${index}`,`R${index}`,new Date().toISOString());
+    if (reward) sqlite.prepare("INSERT INTO membership_rewards(id,user_id,reward_key,name,type,points_cost,code,status,created_at) VALUES (?,'user','ticket','Ticket','ticket',120,?,'available',?)").run(`reward-${index}`,`R${index}`,new Date().toISOString());
     sqlite.prepare(`INSERT INTO bookings(id,user_id,showtime_id,seats,combos,total,code,status,created_at,payment_method,seat_hold_token,payment_provider,payment_destination,expires_at,points_spent,birthday_year,reward_id)
         VALUES (?,'user','show',?,'[]',?,?,'pending',?,'bank',?,'sepay',?,?,?, ?,?)`)
         .run(id, JSON.stringify([seat]), total, code, new Date().toISOString(), token, JSON.stringify({ bank: config.bank, account: config.account, accountName: config.accountName }), expires, points, birthday ? 2026 : null, reward ? `reward-${index}` : null);
@@ -59,6 +59,7 @@ function order({ points = 0, birthday = false, reward = false, total = 100000 } 
     if (points) sqlite.prepare("UPDATE users SET points=points-? WHERE id='user'").run(points);
     if (birthday) sqlite.prepare("INSERT INTO membership_birthday_claims VALUES ('user',2026,?)").run(id);
     if (reward) sqlite.prepare("INSERT INTO membership_reward_claims VALUES (?,?)").run(`reward-${index}`,id);
+    if(reward) sqlite.prepare("UPDATE membership_rewards SET status='used' WHERE id=?").run(`reward-${index}`);
     return { id, code, seat, index, expires };
 }
 const status = item => sqlite.prepare("SELECT status FROM bookings WHERE id=?").get(item.id).status;
@@ -144,7 +145,7 @@ function swapFixture(key,seat,code,delta){
 }
 swapFixture("swap1","B1","CVAABBCCDDEE",30000);
 const incoming=payload({code:"CVAABBCCDDEE"},{transferAmount:30000});
-check((await receive(incoming)).outcome==="exchange_received","SePay keeps additional payment separate");
+check((await receive(incoming)).outcome==="exchange_paid","SePay automatically completes the reserved exchange");
 const complete=sqlite.prepare("UPDATE swaps SET state='done',transfer=?,completed=? WHERE id=? AND state='held'");
 complete.run(String(incoming.id),new Date().toISOString(),"swap1");
 assert.equal((await receive(incoming)).outcome,"exchange_paid");

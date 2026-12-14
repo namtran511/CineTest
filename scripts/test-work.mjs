@@ -101,24 +101,86 @@ try {
   await run("item", { target: tag, unit: "gói", cost: 15000, minimum: 1 });
   await run("move", { target: tag, before: 0, kind: "in", qty: 1, reason: "QA initial" });
   await run("recipe", { target: combo.id, item: tag, qty: 1 });
-  async function buy(seats, qty = 0, status = 201) {
+  const gateRoom = await create("rooms", { name: "Screen " + tag, rows: 4, cols: 10, type: "Standard" });
+  const gateId = (
+    await create("showtimes", {
+      ...row,
+      roomId: gateRoom.id,
+      startTime: new Date(Date.now() + 20 * 60000).toISOString(),
+    })
+  ).id;
+  async function buy(seats, qty = 0, status = 201, showId = show, extras = {}) {
     const holdToken = crypto.randomUUID();
-    await api("showtimes/" + show + "/seats", user, { seats, holdToken }, "PUT");
+    await api("showtimes/" + showId + "/seats", user, { seats, holdToken }, "PUT");
     return api(
       "bookings",
       user,
       {
         holdToken,
         seats,
-        showtimeId: show,
+        showtimeId: showId,
         paymentMethod: "bank",
         expectedTotal: 100000 * seats.length + 30000 * qty,
         combos: qty ? [{ id: combo.id, qty }] : [],
+        ...extras,
       },
       "POST",
       status,
     );
   }
+  const cancel = (order) =>
+    api("bookings/" + order.id, user, { action: "cancel", code: order.code }, "PATCH");
+  const promo = await create("promotions", {
+    code: "ZERO" + tag,
+    discountPercent: 100,
+    active: true,
+    minTotal: 0,
+    quota: 1,
+    perMember: 1,
+  });
+  const free = (await buy(["A9"], 0, 201, show, { expectedTotal: 0, promotionCode: promo.code })).booking;
+  await cancel(free);
+  assert.equal((await api("bootstrap", user)).membership.redemptions.length, 0);
+  const foodOrder = (await buy(["A9"], 1)).booking;
+  await cancel(foodOrder);
+  const refunds = (await api("work?booking=" + foodOrder.id, user)).refunds;
+  assert.equal(refunds.length, 1);
+  assert.equal(refunds[0].kind, "combo");
+  assert.equal(refunds[0].amount, 30000);
+  const credit = (await api("bootstrap", user)).membership.redemptions[0];
+  assert.equal(credit.faceValue, 100000);
+  const vipRoom = await create("rooms", { name: "Upgrade " + tag, rows: 4, cols: 10, type: "Standard" });
+  const vip = await create("showtimes", { ...row, roomId: vipRoom.id, price: 150000 });
+  const paid = (await buy(["A1"], 0, 201, vip.id, { expectedTotal: 50000, rewardIds: [credit.id] })).booking;
+  assert.equal(paid.total, 50000);
+  console.log("PASS zero price cancellation, separate combo refund and higher fare supplement");
+  const seatsTest = (await buy(["D4", "D5", "D6"])).booking;
+  const partialKey = crypto.randomUUID();
+  await run(
+    "swap",
+    { key: partialKey, target: seatsTest.id, code: seatsTest.code, seats: ["D4", "D6", "D7"], show },
+    user,
+  );
+  await run("commit", { target: seatsTest.id, swap: partialKey }, user);
+  const revised = (await api("bookings/" + seatsTest.id, user)).booking;
+  assert.deepEqual(revised.seats, ["D4", "D6", "D7"]);
+  assert.equal((await api("showtimes/" + show + "/seats")).occupied.includes("D5"), false);
+  const smaller = (await buy(["D8", "D9"])).booking;
+  const trim = { target: smaller.id, seats: ["D8"], code: smaller.code, amount: 100000 };
+  await run("trim", trim, user);
+  await run("trim", trim, user, 409);
+  const retained = (await api("bookings/" + smaller.id, user)).booking;
+  assert.deepEqual(retained.seats, ["D9"]);
+  assert.equal(retained.total, 100000);
+  assert.equal(retained.releasedAmount, 100000);
+  const voucher = (await api("bootstrap", user)).membership.redemptions.find((x) => x.faceValue === 100000);
+  assert.ok(voucher.validUntil);
+  const reviewKey = crypto.randomUUID();
+  const request = (await buy(["A8"])).booking;
+  await run("refund", { key: reviewKey, target: request.id, code: request.code, reason: "QA request" }, user);
+  await run("withdraw", { target: request.id, code: request.code, request: reviewKey }, user);
+  assert.equal((await api("work?booking=" + request.id, user)).refunds[0].state, "withdrawn");
+  console.log("PASS partial exchange, seat return, credit cap and withdrawal");
   const race = await Promise.all([buy(["A1", "A2", "A3", "A4"], 1, 0), buy(["C1", "C2", "C3", "C4"], 1, 0)]);
   assert.deepEqual(race.map((r) => r.http).sort(), [201, 409]);
   const b = race.find((r) => r.booking).booking;
@@ -127,14 +189,14 @@ try {
   const change = await run("swap", { key: swap, target: b.id, show, seats, code: b.code }, user);
   assert.equal(change.delta, 0);
   await run("commit", { target: b.id, swap }, user);
-  const fresh = (await api("bookings/" + b.id, user)).booking;
-  assert.notEqual(fresh.code, b.code);
-  assert.deepEqual(fresh.seats, seats);
+  const swapped = (await api("bookings/" + b.id, user)).booking;
+  assert.notEqual(swapped.code, b.code);
+  assert.deepEqual(swapped.seats, seats);
   assert.equal(
-    fresh.lines.reduce((n, l) => n + l.amount - l.discount, 0),
-    fresh.total,
+    swapped.lines.reduce((n, l) => n + l.amount - l.discount, 0),
+    swapped.total,
   );
-  const issue = { target: b.id, code: fresh.code, part: "all" };
+  const issue = { target: b.id, code: swapped.code, part: "all" };
   assert.ok(!(await run("print", issue)).reprint);
   assert.ok((await run("print", issue)).reprint);
   console.log("PASS last stock, swap, original and duplicate print");
@@ -151,14 +213,17 @@ try {
       "PATCH",
       0,
     );
-  assert.equal((await scan(b, [0])).http, 409);
+  assert.equal((await scan(b, [0])).http, 400); // still 100 minutes early
+  await run("move", { target: tag, before: 0, kind: "in", qty: 1, reason: "QA entry" });
+  const fresh = (await buy(seats, 1, 201, gateId)).booking;
+  await api("staff/operations", admin, { action: "deliver", id: fresh.id });
   const first = await Promise.all([scan(fresh, [0, 1]), scan(fresh, [0, 1])]);
   assert.deepEqual(first.map((x) => x.http).sort(), [200, 409]);
   const gateView = first.find((x) => x.booking).booking;
   assert.ok(!("total" in gateView) && !("pointsEarned" in gateView));
-  assert.equal((await api("bookings/" + b.id, user)).booking.pointsEarned, 0);
+  assert.equal((await api("bookings/" + fresh.id, user)).booking.pointsEarned, 0);
   assert.equal((await scan(fresh, [2, 3])).http, 200);
-  assert.equal((await api("bookings/" + b.id, user)).booking.pointsEarned, 43);
+  assert.equal((await api("bookings/" + fresh.id, user)).booking.pointsEarned, 43);
   console.log("PASS split admission, duplicate delivery and points");
   const refund = (await buy(["D1"])).booking;
   const rid = crypto.randomUUID();
@@ -178,11 +243,11 @@ try {
   await run("pay", pay, admin, 409);
   assert.equal((await api("bookings/" + refund.id, user)).booking.compensation, "money");
   console.log("PASS refund approval and disbursement once");
-  const partial = (await buy(["D2", "D3"])).booking;
+  const partial = (await buy(["D2", "D3"], 0, 201, gateId)).booking;
   assert.equal((await scan(partial, [0])).http, 200);
-  await api("bookings/" + partial.id, user, { action: "cancel" }, "PATCH", 409);
+  await api("bookings/" + partial.id, user, { action: "cancel" }, "PATCH", 400);
   const incident = () =>
-    api("admin/incidents/cancel", admin, { showtimeId: show, confirm: "HUY_SUAT_CHIEU" });
+    api("admin/incidents/cancel", admin, { showtimeId: gateId, confirm: "HUY_SUAT_CHIEU" });
   assert.equal((await incident()).remaining, 1);
   assert.equal((await incident()).remaining, 0);
   assert.equal((await incident()).remaining, 0);
@@ -294,12 +359,29 @@ assert.equal((await ownRoster()).length, 2);
 console.log("PASS week, overlap rollback, worker scope, shift change authorization");
 
 await run("duties", { target: staff.id, roles: ["sales", "shift"] });
-await run("drawer", { kind: "opening", amount: 500000, reason: "QA opening" }, gate);
-const close = { action: "close", orders: 0, counted: 499000, expected: 500000, reason: "Test discrepancy" };
+const present = crypto.randomUUID(),
+  live = (m) => new Date(Date.now() + (420 + m) * 60000).toISOString().slice(0, 16);
+await run("plan", { key: present, duty: "sales", target: staff.id, start: live(-5), finish: live(60) });
+await run("drawer", { target: present, kind: "opening", amount: 500000, reason: "QA opening" }, gate);
+const vendor = crypto.randomUUID();
+await run("supplier", { key: vendor, name: "QA " + tag, contact: "QA" });
+await run("lot", { supplier: vendor, target: tag, label: "QA", qty: 2, cost: 15000, expiry: "2036-01-01" });
+const retailKey = crypto.randomUUID();
+const retail = { key: retailKey, target: combo.id, qty: 1, total: 30000 };
+await run("retail", retail, gate);
+assert.ok((await run("retail", retail, gate)).recovered);
+assert.equal((await api("work", admin)).lots.find((x) => x.item === tag).remaining, 1);
+await run("move", { target: tag, before: 1, kind: "out", qty: 1, reason: "QA release" });
+const close = { action: "close", orders: 0, counted: 529000, expected: 530000, reason: "Test discrepancy" };
 await api("staff/operations", gate, close);
 await api("staff/operations", gate, close, "POST", 409);
 const closed = (await api("work", admin)).discrepancies.find((x) => x.seller_id === staff.id);
-assert.equal(closed.counted, 499000);
+assert.equal(closed.counted, 529000);
+await run("retail", { ...retail, key: crypto.randomUUID() }, gate, 409);
+await run("handover", { target: closed.id, email: "admin@cineverse.vn", reason: "QA count" }, gate);
+await run("accept", { target: closed.id });
+await run("accept", { target: closed.id }, admin, 409);
+console.log("PASS lot, retail cash, closed till and handover");
 const sign = { target: closed.id, reason: "QA independently reviewed" };
 await run("sign", sign, gate, 409);
 await run("sign", sign, admin);
@@ -316,7 +398,12 @@ console.log("PASS split sign-off, duplicate close, adjustment assigned to next s
 
 // A member gift is priced in points, and is issued from stock only on handover.
 const giftRoom = await create("rooms", { name: "Gift " + tag, rows: 4, cols: 10, type: "Standard" });
-const giftShow = await create("showtimes", { ...row, roomId: giftRoom.id, price: 500000 });
+const giftShow = await create("showtimes", {
+  ...row,
+  startTime: new Date(Date.now() + 20 * 60000).toISOString(),
+  roomId: giftRoom.id,
+  price: 500000,
+});
 const giftHold = crypto.randomUUID();
 await api("showtimes/" + giftShow.id + "/seats", user, { holdToken: giftHold, seats: ["A1"] }, "PUT");
 const giftOrder = (

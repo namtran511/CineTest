@@ -1,5 +1,7 @@
 # Thanh toán SePay cho starstart.world
 
+**Từ migration 0022**, xem [quy trình hiện hành](QUY-TRINH.md) trước khi áp dụng tài liệu này.
+
 Website tạo đơn chờ thanh toán, hiển thị VietQR theo số tiền do máy chủ tính và chỉ phát hành vé khi webhook HMAC hợp lệ khớp ngân hàng, tài khoản, mã đơn và số tiền. Giữ nguyên hạn tối đa 10 phút từ lúc chọn ghế; tạo QR hoặc tải lại trang không gia hạn. Trong production, khách không thể dùng thanh toán giả lập. Quầy bán vé dùng tiền mặt và nhân viên chỉ xác nhận sau khi đã thu đủ tiền.
 
 ## 1. Cloudflare
@@ -93,7 +95,7 @@ Trong Live, nút Gửi thử trên SePay thường gửi ID giao dịch mẫu b�
 - Chỉ khớp **một giao dịch tiền vào đúng bằng tổng đơn**. Chuyển thiếu/thừa, chia nhiều lần, sai mã, sai ngân hàng hoặc tài khoản: cần đối soát thủ công.
 - Tiền đến sau khi hết hạn/hủy, hoặc chuyển thêm cho đơn đã trả: lưu để đối soát; không tự lấy lại ghế có thể đã bán cho người khác.
 - Đơn chờ hết hạn tự trả ghế và quyền lợi thành viên đúng một lần. Kiểm tra hạn khi đọc đơn, xem/chọn ghế, nhận webhook và cron mỗi 5 phút.
-- Hủy vé đã trả tiền mở lại ghế theo quy định, hoàn điểm/ưu đãi và cấp một vé miễn phí cho mỗi ghế đã hủy (vé thưởng đã dùng được khôi phục và tính trong số vé đó). Đơn SePay mới hủy theo chính sách này có `refund_status=none`; không hoàn bằng tiền. Danh sách `refund_status=pending` của các đơn đã hủy trước khi áp dụng chính sách vẫn cần được rạp đối soát và xử lý. Nút Ghi nhận đã hoàn tiền chỉ ghi nhật ký sau khi rạp thực hiện giao dịch hoàn riêng. Tích hợp không có chức năng tự chuyển tiền ra.
+- Khôi phục quyền lợi đã dùng khi hủy toàn đơn. Vé bồi hoàn mới có hạn 90 ngày, tối đa bằng tiền ghế thực trả. Hệ thống lập hồ sơ riêng cho combo chưa giao có chi tiết giá. Xem [quy trình hiện hành](QUY-TRINH.md) để xử lý khách vãng lai và đơn cũ.
 - Khi vận hành, đối soát giao dịch từ dashboard SePay/ngân hàng định kỳ để tìm giao dịch webhook bị bỏ lỡ; chưa có tác vụ tự gọi API ngân hàng để bù giao dịch thiếu.
 
 ## Tài liệu chính thức

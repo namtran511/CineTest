@@ -152,13 +152,15 @@ try {
   const movie = await create("movies", { ...movieFields, title: `Membership QA ${stamp}`, duration: 90 }, admin);
   const room = await create("rooms", { name: `Membership QA ${stamp}`, rows: 10, cols: 10, type: "Standard" }, admin);
   const show = await create("showtimes", { movieId: movie.id, roomId: room.id, startTime: new Date(Date.now() + 90 * 60000).toISOString(), price: 100000, format: "Membership QA" }, admin);
+  const gateRoom=await create("rooms",{name:"Gate "+stamp,rows:10,cols:10,type:"Standard"},admin);
+  const gateShow=await create("showtimes",{movieId:movie.id,roomId:gateRoom.id,startTime:new Date(Date.now()+20*60000).toISOString(),price:100000,format:"Membership QA"},admin);
   const combo = await create("combos", { name: `Membership Combo ${stamp}`, description: "QA isolated combo", price: 20000, image: "/images/combo-solo.svg" }, admin);
   const promotion = await create("promotions", { code: `MQ${stamp.replaceAll("-", "").slice(-14)}`, discountPercent: 10, minTotal: 0, active: true }, admin);
 
   const before = await membership(own);
   check(before.points === 0 && before.lifetimePoints === 0 && before.cardNumber.startsWith("CV"), "New member receives a stable card and zero balance");
   check((await membership(birthday)).birthday.active && !(await membership(birthday)).birthday.used, "Birthday notification active for today's birthday");
-  const full = await book(own, show, ["A1"], { combos: [{ id: combo.id, qty: 1 }] });
+  const full = await book(own, gateShow, ["A1"], { combos: [{ id: combo.id, qty: 1 }] });
   check(full.status === 201 && full.body.booking.total === 120000, "Server calculates ticket and combo total");
   check((await membership(own)).points === 0, "Payment alone does not award points before check-in");
   const checkins = await Promise.all([1, 2].map(() => call(`/api/bookings/${full.body.booking.id}`, { method: "PATCH", cookie: staff, body: { action: "checkin" } })));
@@ -172,7 +174,7 @@ try {
   check(cancellations.filter(r => r.status === 200).length === 1 && cancellations.filter(r => r.status === 409).length === 1, "Concurrent cancellation refunds only once");
   check((await membership(own)).points === 12 && (await membership(own)).lifetimePoints === 12, "Cancellation restores spent balance without changing lifetime points");
   const refundFromSpent=(await membership(own)).redemptions.filter(r=>r.id.startsWith(`refund:${spent.body.booking.id}:`));
-  check(refundFromSpent.length===1 && refundFromSpent[0].type==='ticket' && refundFromSpent[0].pointsCost===0 && refundFromSpent[0].status==='available', "One cancelled seat grants one free ticket exactly once");
+  check(refundFromSpent.length===1 && refundFromSpent[0].type==='ticket' && refundFromSpent[0].pointsCost===0 && refundFromSpent[0].status==='available', "One cancelled seat grants one capped ticket exactly once");
   const adminCancelled=await book(own,show,['D1','D2']);
   check(adminCancelled.status===201 && (await cancel({cookie:admin},adminCancelled.body.booking)).status===200, "Admin can cancel a two-seat customer booking");
   const refundedByAdmin=(await membership(own)).redemptions.filter(r=>r.id.startsWith(`refund:${adminCancelled.body.booking.id}:`));
@@ -183,14 +185,14 @@ try {
   execute(`UPDATE users SET points=100,lifetime_points=100 WHERE id=${quote(other.id)};`);
   check((await book(other, show, ["A3"], { redeemPoints: 31 })).status === 400, "Point discount cannot exceed30percent");
   check((await membership(other)).tier.name === "Bạc", "Lifetime100points reaches Silver");
-  const seatCollision = await book(other, show, ["A1"], { redeemPoints: 10 });
+  const seatCollision = await book(other, gateShow, ["A1"], { redeemPoints: 10 });
   check(seatCollision.status === 409 && (await membership(other)).points === 100, "Seat collision rolls back the points debit");
   execute(`UPDATE users SET points=30 WHERE id=${quote(other.id)};`);
   const spendRace = await Promise.all(["A4", "A5"].map(seat => book(other, show, [seat], { redeemPoints: 30 })));
   check(spendRace.filter(r => r.status === 201).length === 1 && spendRace.filter(r => [400,409].includes(r.status)).length === 1 && (await membership(other)).points === 0, "Parallel booking cannot spend the same points twice");
   await cancel(other, spendRace.find(r => r.status === 201).body.booking);
   check((await membership(other)).points === 30, "Race winner cancellation restores exact points");
-  const promoBooking = await book(own, show, ["B1"], { promotionCode: promotion.code });
+  const promoBooking = await book(own, gateShow, ["B1"], { promotionCode: promotion.code });
   check(promoBooking.status === 201 && promoBooking.body.booking.total === 90000, "Existing promo remains available");
   await call(`/api/bookings/${promoBooking.body.booking.id}`, { method: "PATCH", cookie: staff, body: { action: "checkin" } });
   check((await membership(own)).points === 21 && (await membership(own)).lifetimePoints === 21, "Promo earns on net90,000VND not full price");
@@ -200,7 +202,7 @@ try {
   check((await membership(birthday)).birthday.used, "Birthday offer displays used after payment");
   await cancel(birthday, birthdayWinner.body.booking);
   check(!(await membership(birthday)).birthday.used, "Cancellation releases birthday entitlement");
-  const birthdaySeatFailure = await book(birthday, show, ["A1"], { useBirthday: true });
+  const birthdaySeatFailure = await book(birthday, gateShow, ["A1"], { useBirthday: true });
   check(birthdaySeatFailure.status === 409 && !(await membership(birthday)).birthday.used, "Seat failure does not consume birthday entitlement");
   const outside = `2000-${String((Number(vietnamToday().slice(5,7)) + 5) % 12 + 1).padStart(2,'0')}-15`;
   await call(`/api/admin/users/${own.id}`, { method: "PATCH", cookie: admin, body: { birthDate: outside } });
@@ -242,7 +244,7 @@ try {
   check(multiReward.status===201 && (await cancel({cookie:admin},multiReward.body.booking)).status===200, "Admin can cancel a multi-seat booking using a ticket reward");
   check((await membership(other)).redemptions.find(r=>r.id===voucher.id).status==='available' && (await membership(other)).redemptions.filter(r=>r.id.startsWith(`refund:${multiReward.body.booking.id}:`)).length===1, "Two cancelled seats restore the original voucher and create only one new voucher");
   check((await membership(other)).points===40, "Voucher cancellation does not mint extra points");
-  const ticketAgain=await book(other,show,['C4'],{rewardId:voucher.id});
+  const ticketAgain=await book(other,gateShow,['C4'],{rewardId:voucher.id});
   check(ticketAgain.status===201 && ticketAgain.body.booking.total===0, "One-seat voucher may fullycover ticket");
   await call(`/api/bookings/${ticketAgain.body.booking.id}`,{method:'PATCH',cookie:staff,body:{action:'checkin'}});
   check((await membership(other)).points===40, "Zero-paid ticket earns no points");
@@ -271,6 +273,7 @@ try {
 } finally {
   if (fixtures.users.length || fixtures.movies.length) {
     execute([
+      `DELETE FROM refunds WHERE booking IN (SELECT id FROM bookings WHERE user_id IN (${ids(fixtures.users)}))`,
       `DELETE FROM membership_transactions WHERE user_id IN (${ids(fixtures.users)})`,
       `DELETE FROM membership_reward_claims WHERE booking_id IN (SELECT id FROM bookings WHERE user_id IN (${ids(fixtures.users)}))`,
       `DELETE FROM membership_birthday_claims WHERE user_id IN (${ids(fixtures.users)})`,

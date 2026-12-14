@@ -23,7 +23,7 @@ try {
   assert.equal(movie.status, 201); ids.movie = movie.body.movie.id;
   const room = await call("/api/admin/rooms", "POST", { name: `Smoke Checkin ${Date.now()}`, rows: 2, cols: 4, type: "Standard" }, admin);
   assert.equal(room.status, 201); ids.room = room.body.room.id;
-  for (const minutes of [90, 210]) {
+  for (const minutes of [20, 140]) {
     const show = await call("/api/admin/showtimes", "POST", { movieId: ids.movie, roomId: ids.room, startTime: new Date(Date.now() + minutes * 60000).toISOString(), price: 44000, format: "2D · Test" }, admin);
     assert.equal(show.status, 201); ids.shows.push(show.body.showtime.id);
   }

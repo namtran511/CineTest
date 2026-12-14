@@ -35,6 +35,10 @@ await check(ops(block,admin),200)
 await check(api('showtimes/'+early.id+'/seats',staff,{seats:['A1'],holdToken:crypto.randomUUID()},'PUT'),409)
 const locked=(await check(ops(),200)).blocks.find(b=>b.room_id===room.id)
 await check(ops({action:'unblock',id:locked.id},admin),200)
+const vn=m=>new Date(Date.now()+(420+m)*60000).toISOString().slice(0,16)
+const plan=crypto.randomUUID()
+await check(api('work',admin,{action:'plan',key:plan,target:cashier.id,start:vn(-5),finish:vn(120),duty:'sales'}),200)
+await check(api('work',staff,{action:'drawer',key:crypto.randomUUID(),target:plan,kind:'opening',amount:0,reason:'Start QA'}),200)
 const guest=await buy(early,'A1',staff)
 assert.equal(guest.walkIn,true)
 await check(ops(block,admin),409)
@@ -74,6 +78,7 @@ console.log('PASS cinema operations, pricing, scheduling and incident recovery')
 // Run only against the local D1 used by this checkout. Remove this run's fixtures.
 const {execFileSync}=await import('node:child_process')
 const sql=`
+DELETE FROM attendance WHERE worker='${cashier.id}'; DELETE FROM roster WHERE worker='${cashier.id}'; DELETE FROM till WHERE worker='${cashier.id}';
 DELETE FROM cash_closures WHERE seller_id='${cashier.id}';
 DELETE FROM metadata WHERE key IN (SELECT 'cancelled-showtime:'||id FROM showtimes WHERE room_id='${room.id}');
 DELETE FROM membership_transactions WHERE user_id='${cust.body.user.id}';

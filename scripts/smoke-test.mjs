@@ -91,6 +91,7 @@ try {
     const ids = items => items.filter(id => /^[a-f0-9-]{36}$/.test(id)).map(id => `'${id}'`).join(",") || "''";
     const sql = [
       `DELETE FROM membership_transactions WHERE user_id IN (${ids(cleanup.users)})`,
+      `DELETE FROM refunds WHERE booking IN (SELECT id FROM bookings WHERE user_id IN (${ids(cleanup.users)}))`,
       `DELETE FROM booked_seats WHERE booking_id IN (SELECT id FROM bookings WHERE user_id IN (${ids(cleanup.users)}))`,
       `DELETE FROM bookings WHERE user_id IN (${ids(cleanup.users)})`,
       `DELETE FROM membership_rewards WHERE user_id IN (${ids(cleanup.users)})`,

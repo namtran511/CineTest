@@ -22,18 +22,20 @@ export const GET = api(async request => {
           JOIN metadata d ON d.key='cancelled-showtime:'||s.id
           WHERE ?=1 AND b.status IN ('paid','pending','checked_in') GROUP BY s.id`).bind(+admin)
     ]);
-    return Response.json({cash:cash.results[0],shifts:shifts.results,blocks:blocks.results,claims:claims.results,interrupted:interrupted.results});
+    return Response.json({selling:!!await db.prepare("SELECT 1 FROM selling WHERE worker=?").bind(user.id).first(),cash:cash.results[0],shifts:shifts.results,blocks:blocks.results,claims:claims.results,interrupted:interrupted.results});
 });
 
 export const POST = api(async request => {
     const user = await authorized(request);
     const db = await getDb();
     const body = await jsonBody(request);
-    if(body.action==="close") demand(user,"sales","finance","shift"); else demand(user,body.action==="deliver"?"food":"sales");
+    if(body.action==="close") demand(user,"sales","finance","shift"); else demand(user,["deliver","preparing","ready"].includes(body.action)?"food":"sales");
     const now = new Date().toISOString();
     const id = crypto.randomUUID();
     let result;
-    if(body.action==="deliver") {
+    if(["preparing","ready"].includes(body.action)){
+        result=await db.prepare("UPDATE bookings SET food_state=? WHERE id=? AND delivered_at IS NULL AND json_array_length(combos)>0 AND food_state=?").bind(body.action,stringField(body.id,"Đơn",1,100),body.action==="ready"?"preparing":"waiting").run();
+    } else if(body.action==="deliver") {
         result=await db.prepare(`UPDATE bookings SET delivered_at=?,delivered_by=? WHERE id=?
           AND status IN ('paid','checked_in') AND json_array_length(combos)>0 AND delivered_at IS NULL
           AND NOT EXISTS(SELECT 1 FROM metadata WHERE key='cancelled-showtime:'||showtime_id)`)

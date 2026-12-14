@@ -1,5 +1,7 @@
 # Vận hành CineStar tại một rạp
 
+**Từ migration 0022**, xem [quy trình hiện hành](QUY-TRINH.md) trước khi áp dụng tài liệu này.
+
 ## Trước khi mở bán
 
 Chạy `npm ci` và `npm run db:init` trên máy phát triển. Đối với bản đang vận hành, sao lưu D1, thử migration trên bản sao và đối chiếu các lịch cũ trước khi triển khai. Hai migration 0012 và 0013 bổ sung ràng buộc và nhật ký. Chúng không tự xóa dữ liệu cũ. Trên production trống, hệ thống chỉ tạo tài khoản quản trị đầu tiên. Admin cần nhập phim, phòng, lịch, combo và ưu đãi. Không bật cổng thanh toán khi còn dữ liệu minh họa.
@@ -24,9 +26,9 @@ Dùng **Lịch chiếu** để xử lý xung đột. Không cho đặt phim lo�
 ## Bảo trì và xử lý sự cố
 
 - Admin vào **Vận hành quầy** để tạm khóa một ghế hoặc cả phòng, ghi lý do và mở lại sau sửa chữa. Khóa có hiệu lực ngay đến khi mở lại. Xử lý vé còn hiệu lực và ghế đang giữ trước. Nhân viên chỉ xem danh sách bảo trì.
-- Hủy một đơn đã thanh toán trước giờ chiếu ít nhất 60 phút với khách hoặc 30 phút với admin. Nhân viên không hủy. Đã giao combo thì liên hệ quầy. Hủy đơn chờ chỉ khôi phục quyền lợi đã tạm giữ và nhả ghế.
+- Hủy một đơn đã thanh toán trước giờ chiếu ít nhất 60 phút với khách hoặc 30 phút với admin. Nhân viên không hủy. Đã bắt đầu chuẩn bị combo thì liên hệ quầy. Hủy đơn chờ chỉ khôi phục quyền lợi đã tạm giữ và nhả ghế.
 - Hủy cả suất tại **Lịch chiếu**. Kiểm tra đúng phòng, thời gian và nội dung thông báo trước khi xác nhận. Hệ thống đóng bán trước, xử lý từng đơn và ngăn soát vé. Nếu bị ngắt, vào **Vận hành quầy** để tiếp tục đến khi không còn đơn. API hủy suất trả trường `remaining` sau mỗi lượt. Không xóa lịch sử đơn. Gửi email thông báo đơn thuần không hủy vé.
-- Chính sách áp dụng cho đơn đã thanh toán là một vé thay thế mỗi ghế, gồm đơn giảm 100%. Khôi phục vé thưởng đã dùng trước khi cấp phần còn thiếu. Giữ điểm đã tích sau khi soát nếu rạp gặp sự cố. Với khách vãng lai, đối chiếu mã đơn, giao vé thay thế ngoài hệ thống và lưu số biên nhận tại **Vận hành quầy**. Thao tác này không tự phát hành mã QR hay tự trả tiền.
+- Khôi phục quyền lợi đã dùng khi hủy toàn đơn. Vé bồi hoàn mới có hạn 90 ngày, tối đa bằng tiền ghế thực trả. Hệ thống lập hồ sơ riêng cho combo chưa giao có chi tiết giá. Xem [quy trình hiện hành](QUY-TRINH.md) để xử lý khách vãng lai và đơn cũ.
 - Tài khoản khách còn vé đang hoặc sắp chiếu không được đổi vai trò hay vô hiệu hóa. Rà cả số dư, quà chưa nhận và giao dịch cần đối soát trước khi thực hiện.
 
 ## Kiểm thử

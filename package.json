@@ -31,6 +31,9 @@
     "test:analytics": "node scripts/test-analytics.mjs",
     "test:audit": "node scripts/test-member-audit.mjs",
     "launch": "node scripts/launch.mjs",
+    "test:lifecycle": "node scripts/test-lifecycle.mjs",
+    "test:upgrade": "node scripts/test-upgrade.mjs",
+    "test:work": "node scripts/test-work.mjs",
     "test:operations": "node scripts/test-operations.mjs",
     "test:email-api": "node scripts/test-email-api.mjs"
   },

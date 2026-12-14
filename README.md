@@ -2,6 +2,8 @@
 
 Bản chạy thử của [CineStar](https://github.com/namtran511/CineStar) cho một rạp, gồm giao diện khách hàng, quầy bán vé, trang quản trị, API, cơ sở dữ liệu D1 local và dữ liệu mẫu.
 
+Xem [quy trình vé, quỹ, kho và kiểm thử sau migration 0022](docs/QUY-TRINH.md). Nhân viên cần được phân ca bán vé và mở quỹ trước khi thu tiền.
+
 ## Tải và chạy thử
 
 Cài [Node.js](https://nodejs.org/) từ **22.13** trở lên kèm npm. Khuyến nghị Node.js 24 LTS.
@@ -30,7 +32,7 @@ Trên Windows, sau khi chạy `npm ci`, bạn cũng có thể mở **CHAY-CINEVE
 | Quản trị | admin@cineverse.vn | Demo@123 |
 
 1. Dùng tài khoản khách hàng, chọn phim và suất chiếu còn hơn 10 phút, chọn ghế, thanh toán mô phỏng và mở **Vé của tôi**.
-2. Dùng tài khoản nhân viên để tra mã trong **Đơn vé & soát vé**. Vé được soát từ 2 giờ trước tới 3 giờ sau khi bắt đầu chiếu.
+2. Dùng tài khoản nhân viên để tra mã trong **Đơn vé & soát vé**. Vé được soát từ 30 phút trước đến tối đa 30 phút sau giờ bắt đầu, trước khi phim kết thúc.
 3. Dùng tài khoản quản trị để mở **Vận hành quầy**, phân quyền, lập ca, cấu hình giá, quản lý kho và xem báo cáo ở **Tổng quan**.
 
 Dữ liệu mẫu được tạo khi mở web lần đầu và lưu trên máy trong `.wrangler/state`. Các tài khoản trên dùng được ngay trong môi trường local. Đổi vé và hoàn bằng tiền mặc định tắt. Không chuyển tiền thật khi chạy thử. Đăng ký mới và đặt lại mật khẩu qua email cần cấu hình Resend. Các dịch vụ ngoài như Gemini và SePay cần khóa riêng nếu muốn dùng.
@@ -51,7 +53,7 @@ Dữ liệu mẫu được tạo khi mở web lần đầu và lưu trên máy t
 
 Khách hàng mở menu tên tài khoản → **Thẻ thành viên** để xem mã thẻ, hạng, điểm khả dụng, lịch sử điểm, ưu đãi sinh nhật và ví quà. Admin quản lý tại **Tài khoản** và **Quà thành viên**. Nhân viên cũng có mục **Quà thành viên** để tra mã/tên/email khách, đối chiếu và xác nhận giao quà hoặc combo. Mã chỉ được dùng một lần; hệ thống lưu người và thời điểm giao quà. Vé thưởng vẫn dùng ở bước đặt vé của khách.
 
-- Mỗi 10.000đ thực trả tích 1 điểm khi nhân viên soát vé; làm tròn xuống theo đơn. Thanh toán chưa soát vé chưa cộng điểm.
+- Mỗi 10.000đ thực trả tích 1 điểm, làm tròn xuống theo đơn khi soát đủ ghế hoặc khi phim kết thúc nếu có người vào. Thanh toán chưa soát vé chưa cộng điểm.
 - 1 điểm giảm 1.000đ, tối đa 30% giá trị đơn. Hạng Bạc/Vàng/Kim cương lần lượt cần 100/300/1.000 điểm đã tích lũy; tiêu điểm không giảm hạng.
 - Đổi 50 điểm lấy quà lưu niệm, 80 điểm lấy combo bắp và nước, 120 điểm lấy vé thưởng miễn phí một ghế. Quà/combo có mã nhận tại quầy và admin xác nhận giao một lần; vé thưởng chọn ở bước thanh toán, không bao gồm combo.
 - Ngày sinh bắt buộc khi đăng ký. Tài khoản cũ được bổ sung một lần; nhân viên/admin được sửa sau đó. Nhân viên dùng mục **Khách hàng**, chỉ được sửa ngày sinh của khách và phải nhập lý do. Ngày phải có thật và không ở tương lai.

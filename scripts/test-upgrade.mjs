@@ -20,14 +20,15 @@ assert.equal(one("SELECT count(*) FROM admissions WHERE entered='legacy'"), 2);
 assert.equal(one("SELECT count(*) FROM admissions WHERE entered IS NULL"), 1);
 assert.equal(one("SELECT sum(total) FROM bookings"), 1500000);
 assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+db.exec("INSERT INTO roster(id,worker,duty,start,finish) VALUES('live','s','sales',datetime('now','-1 hour'),datetime('now','+1 hour'));")
 assert.throws(
   () =>
-    db.exec("INSERT INTO till(id,worker,kind,amount,stamp) VALUES('bad','s','opening',500000,'2026-02-02')"),
+    db.exec("INSERT INTO till(id,worker,kind,amount,stamp,plan) VALUES('bad','s','opening',500000,'2026-02-02','live')"),
   /cinema_busy/,
 );
 db.exec(`INSERT INTO cash_closures VALUES('old','s',1200000,1200000,1,'','2026-02-02');
 UPDATE bookings SET shift_id='old' WHERE id='b';
-INSERT INTO till(id,worker,kind,amount,stamp) VALUES('x','s','opening',500000,'2026-02-02'),('y','s','refund',-100000,'2026-02-02');
+INSERT INTO till(id,worker,kind,amount,stamp,plan) VALUES('x','s','opening',500000,'2026-02-02','live'),('y','s','refund',-100000,'2026-02-02',NULL);
 INSERT INTO bookings(id,user_id,showtime_id,seats,combos,total,code,status,created_at,payment_method,seller_id,paid_at) VALUES
 ('new','u','t','["C1"]','[]',1200000,'CV003','paid','2026-02-03','cash','s','2026-02-03');
 INSERT INTO roster(id,worker,duty,start,finish) VALUES('d','s','sales','2030-01-05T16:00Z','2030-01-05T20:00Z');`);

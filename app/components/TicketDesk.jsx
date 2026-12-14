@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import SeatChanges from "./SeatChanges";
+import { useState, useEffect } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { can } from "@/lib/duties";
@@ -60,7 +61,7 @@ function Receipt({ order: b, part, width, reprint }) {
     document.body,
   );
 }
-export default function TicketDesk({ booking: b, user, data, refresh }) {
+export default function TicketDesk({ booking: b, user, data, refresh, scan, now, cancel }) {
   const [info, set] = useState(null),
     [error, report] = useState(""),
     [paper, print] = useState(null);
@@ -77,6 +78,22 @@ export default function TicketDesk({ booking: b, user, data, refresh }) {
     if (action !== "swap" && action !== "refund") await refresh();
     return r;
   };
+  useEffect(() => {
+    if (!info?.swap) return;
+    const timer = setInterval(
+      async () => {
+        try {
+          const next = await work(null, "?booking=" + encodeURIComponent(b.id));
+          set(next);
+          if (!next.swap) await refresh();
+        } catch (e) {
+          report(e.message);
+        }
+      },
+      info.swap.delta > 0 ? 5000 : 15000,
+    );
+    return () => clearInterval(timer);
+  }, [info?.swap, b.id, refresh]);
   const pending = b.admissions.filter((x) => !x.entered),
     show = data.showtimes.find((x) => x.id === b.showtimeId),
     swap = info?.swap,
@@ -89,8 +106,26 @@ export default function TicketDesk({ booking: b, user, data, refresh }) {
       }}
     >
       <summary>
-        Chi tiết từng ghế · Đã vào {b.admissions.length - pending.length}/{b.admissions.length}
+        Quản lý vé · Đã vào {b.admissions.length - pending.length}/{b.admissions.length}
       </summary>
+      {b.releasedAmount > 0 && <p>Đã trả ghế · {money(b.releasedAmount)} bồi hoàn bằng vé</p>}
+      {b.finished && <p>Suất đã kết thúc · {pending.length} ghế vắng mặt</p>}
+      {b.combos.length > 0 && (
+        <p>
+          Combo ·{" "}
+          {b.deliveredAt
+            ? "Đã giao"
+            : b.status === "cancelled"
+              ? "Đã hủy"
+              : {
+                  waiting: "Chờ chuẩn bị",
+                  preparing: "Đang làm",
+                  ready: "Chờ nhận",
+                  waste: "Không nhận, đã ghi hao hụt",
+                  unclaimed: "Không nhận, đã nhả kho",
+                }[b.foodState]}
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       {b.admissions.map((x) => (
         <p key={x.id}>
@@ -98,8 +133,10 @@ export default function TicketDesk({ booking: b, user, data, refresh }) {
           {x.entered
             ? "Đã vào " +
               (x.entered === "legacy" ? "(dữ liệu cũ)" : when(x.entered) + " · " + (x.agent || ""))
-            : "Chưa vào"}{" "}
-          {b.status === "paid" && !x.entered && x.id && (
+            : b.finished
+              ? "Vắng mặt"
+              : "Chưa vào"}{" "}
+          {b.status === "paid" && !b.finished && !x.entered && x.id && (
             <span>
               {x.id}
               {customer && <QRCodeSVG size={96} value={x.id} marginSize={4} />}
@@ -107,7 +144,7 @@ export default function TicketDesk({ booking: b, user, data, refresh }) {
           )}
         </p>
       ))}
-      {gate && b.status === "paid" && (
+      {gate && !b.finished && b.status === "paid" && (
         <Form
           title={"Xác nhận từng người đủ điều kiện " + b.age}
           submit="Soát ghế đã chọn"
@@ -124,7 +161,7 @@ export default function TicketDesk({ booking: b, user, data, refresh }) {
         >
           {pending.map((x) => (
             <label key={x.id}>
-              <input type="checkbox" name="seat" value={x.id} />
+              <input type="checkbox" name="seat" defaultChecked={x.id === scan} value={x.id} />
               {x.seat}
             </label>
           ))}
@@ -186,9 +223,34 @@ export default function TicketDesk({ booking: b, user, data, refresh }) {
           )}
           {info?.refunds.map((r) => (
             <p key={r.id}>
-              {r.id} · {states[r.state]} · {money(r.amount)}
+              {{ full: "Toàn đơn", difference: "Chênh lệch", combo: "Combo" }[r.kind]} · {r.id} ·{" "}
+              {states[r.state]} · {money(r.amount)}
             </p>
           ))}
+          {info?.refunds
+            .filter((r) => r.kind === "full" && r.state === "requested")
+            .map((r) => (
+              <Form
+                key={r.id}
+                title="Đang chờ duyệt hoàn tiền · vé tạm khóa đến 30 phút trước suất"
+                submit="Rút yêu cầu"
+                save={(_, k) => send("withdraw")({ request: r.id }, k)}
+              />
+            ))}
+          {customer &&
+            cancel &&
+            info &&
+            !swap &&
+            b.status === "paid" &&
+            !b.deliveredAt &&
+            b.foodState === "waiting" &&
+            pending.length === b.seats.length &&
+            !info.refunds.some((r) => r.state === "requested" && r.kind === "full") &&
+            Date.parse(b.startTime) >= now + 3600000 && (
+              <button type="button" onClick={cancel}>
+                Hủy toàn đơn · nhận vé bồi hoàn
+              </button>
+            )}
           {swap ? (
             <>
               <p>
@@ -199,7 +261,8 @@ export default function TicketDesk({ booking: b, user, data, refresh }) {
               {swap.payment && (
                 <p>
                   Chuyển {money(swap.delta)} đến {swap.payment.bank} {swap.payment.account} · Nội dung{" "}
-                  {swap.new_code}. Sau khi chuyển, xác nhận đổi trước hạn. Nếu quá hạn, liên hệ đối soát.
+                  {swap.new_code}. Hệ thống tự đổi khi nhận đúng tiền trước hạn. Nếu quá hạn, liên hệ quầy để
+                  đối soát.
                 </p>
               )}
               {["commit", "drop"].map((a) => (
@@ -211,51 +274,44 @@ export default function TicketDesk({ booking: b, user, data, refresh }) {
               ))}
             </>
           ) : (
+            info &&
             show &&
             b.status === "paid" &&
             !b.deliveredAt &&
+            b.foodState === "waiting" &&
             !b.discountAmount &&
             pending.length === b.seats.length && (
               <>
-                {p?.exchange && b.lines && !info.refunds.some((r) => r.state === "requested") && (
-                  <Form
-                    title={"Đổi cả đơn trước " + p.minutes + " phút · phí " + money(p.fee)}
-                    submit="Giữ ghế và xem chênh lệch"
-                    save={(v, k) =>
-                      send("swap")({ ...v, seats: v.seats.toUpperCase().trim().split(/[, ]+/) }, k)
-                    }
-                  >
-                    <label>
-                      Suất mới
-                      <select name="show" defaultValue={show.id}>
-                        {data.showtimes
-                          .filter((x) => x.movieId === show.movieId && (p.across || x.id === show.id))
-                          .map((x) => (
-                            <option key={x.id} value={x.id}>
-                              {when(x.startTime)} · {data.rooms.find((y) => y.id === x.roomId)?.name}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <label>
-                      Ghế mới, cách nhau bằng dấu phẩy
-                      <input name="seats" required placeholder="A1,A2" />
-                    </label>
-                  </Form>
+                {b.lines && !info.refunds.some((r) => r.state === "requested") && (
+                  <SeatChanges
+                    key={b.code}
+                    order={b}
+                    data={data}
+                    policy={p}
+                    now={now}
+                    exchanges={info.exchanges}
+                    send={send}
+                  />
                 )}
-                {p?.refund && b.total > 0 && !info.refunds.some((r) => r.state !== "rejected") && (
-                  <Form
-                    title={
-                      "Yêu cầu hoàn " + money(b.total) + " thay cho " + b.seats.length + " vé bồi thường"
-                    }
-                    save={send("refund")}
-                  >
-                    <label>
-                      Lý do
-                      <input required name="reason" minLength={3} />
-                    </label>
-                  </Form>
-                )}
+                {p?.refund &&
+                  !info.exchanges &&
+                  !b.releasedAmount &&
+                  Date.parse(b.startTime) >=
+                    (now ?? info.b.serverNow) + (user.role === "admin" ? 30 : 60) * 60000 &&
+                  b.total > 0 &&
+                  !info.refunds.some((r) => !["withdrawn", "expired", "rejected"].includes(r.state)) && (
+                    <Form
+                      title={
+                        "Yêu cầu hoàn " + money(b.total) + " thay cho " + b.seats.length + " vé bồi thường"
+                      }
+                      save={send("refund")}
+                    >
+                      <label>
+                        Lý do
+                        <input required name="reason" minLength={3} />
+                      </label>
+                    </Form>
+                  )}
               </>
             )
           )}
