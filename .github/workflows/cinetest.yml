@@ -33,7 +33,9 @@ jobs:
           INITIAL_ADMIN_PASSWORD: ${{ secrets.INITIAL_ADMIN_PASSWORD }}
         run: |
           : "${CLOUDFLARE_API_TOKEN:?Add CLOUDFLARE_API_TOKEN to Actions secrets}"
-          : "${CLOUDFLARE_ACCOUNT_ID:?Add CLOUDFLARE_ACCOUNT_ID to Actions secrets}"
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            unset CLOUDFLARE_ACCOUNT_ID
+          fi
           npm run deploy:cloudflare
 
   production-check:

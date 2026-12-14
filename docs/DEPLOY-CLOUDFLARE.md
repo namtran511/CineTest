@@ -6,7 +6,7 @@ Nguồn triển khai là nhánh main của namtran511/CineTest. Worker cinetest 
 
 Workflow [Deploy CineTest](https://github.com/namtran511/CineTest/actions/workflows/cinetest.yml) tự chạy khi có commit trên main. Không bật thêm Workers Builds cho cùng Worker.
 
-Trong [Actions Secrets](https://github.com/namtran511/CineTest/settings/secrets/actions), thêm bốn repository secrets sau.
+Trong [Actions Secrets](https://github.com/namtran511/CineTest/settings/secrets/actions), chỉ cần thêm CLOUDFLARE_API_TOKEN cho bản CineTest đã khởi tạo. Wrangler tự chọn tài khoản khi token chỉ truy cập được một tài khoản. Nếu token có quyền trên nhiều tài khoản, thêm CLOUDFLARE_ACCOUNT_ID. Hai biến INITIAL_ADMIN chỉ cần khi khởi tạo cơ sở dữ liệu mới.
 
 | Tên | Giá trị |
 | --- | --- |
@@ -15,7 +15,7 @@ Trong [Actions Secrets](https://github.com/namtran511/CineTest/settings/secrets/
 | INITIAL_ADMIN_EMAIL | Email đăng nhập quản trị viên lần đầu |
 | INITIAL_ADMIN_PASSWORD | Mật khẩu riêng từ 16 đến 128 ký tự, không có khoảng trắng đầu hoặc cuối |
 
-Sau khi thêm secrets, chọn Run workflow trên main để phát hành lần đầu. Tập lệnh gửi hai biến INITIAL_ADMIN dưới dạng Worker Secrets. Đổi giá trị sau khi đã tạo tài khoản trong D1 không đổi mật khẩu đã lưu. Không đưa khóa hoặc mật khẩu vào Git.
+Sau khi thêm token, chọn Run workflow trên main để đồng bộ ngay. Tập lệnh gửi hai biến INITIAL_ADMIN dưới dạng Worker Secrets. Đổi giá trị sau khi đã tạo tài khoản trong D1 không đổi mật khẩu đã lưu. Không đưa khóa hoặc mật khẩu vào Git.
 
 ## Kiểm tra
 

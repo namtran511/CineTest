@@ -6,9 +6,10 @@ import { seedAccounts } from '../lib/server/seed-accounts.js';
 
 const env = process.env;
 const keys = ['INITIAL_ADMIN_EMAIL', 'INITIAL_ADMIN_PASSWORD'];
-if (keys.some(k => !env[k])) throw Error('Set INITIAL_ADMIN_EMAIL and INITIAL_ADMIN_PASSWORD in deployment secrets.');
+const initialize = keys.some(k => env[k]);
+if (initialize && keys.some(k => !env[k])) throw Error('Set INITIAL_ADMIN_EMAIL and INITIAL_ADMIN_PASSWORD in deployment secrets.');
 const secrets = Object.fromEntries(keys.map(k => [k, env[k]]));
-seedAccounts({ ...secrets, APP_ENV: 'production' });
+if (initialize) seedAccounts({ ...secrets, APP_ENV: 'production' });
 for (const key of keys) delete env[key];
 const src = 'cloudflare.production.json';
 const built = 'dist/server/wrangler.json';
@@ -22,6 +23,7 @@ const wrangler = (args, capture=false) => execFileSync(process.execPath, ['node_
   { encoding: 'utf8', stdio: ['ignore', capture ? 'pipe' : 'inherit', 'inherit'] });
 const database = () => JSON.parse(wrangler(['d1','list','--json'], true)).find(db => db.name === 'cinetest-db');
 let db = database();
+if (!db && !initialize) throw Error("Missing cinetest-db. Initial provisioning requires admin credentials.");
 if (!db) {
   wrangler(['d1','create','cinetest-db','--location','apac','--no-update-config']);
   db = database();
@@ -35,9 +37,9 @@ try {
   for (const c of configs) c.d1_databases[0].database_id = db.uuid;
   writeFileSync(migrationConfig, JSON.stringify(configs[0]), {flag:'wx'});
   writeFileSync(built, JSON.stringify(configs[1]));
-  writeFileSync(credentials, JSON.stringify(secrets), {mode:0o600});
+  if (initialize) writeFileSync(credentials, JSON.stringify(secrets), {mode:0o600});
   wrangler(['d1','migrations','apply','DB','--remote','--config',migrationConfig]);
-  wrangler(['deploy','--config',built,'--secrets-file',credentials]);
+  wrangler(['deploy','--config',built,...(initialize ? ['--secrets-file',credentials] : [])]);
 } finally {
   writeFileSync(built, original);
   rmSync(dir, {recursive:true,force:true});
