@@ -1,0 +1,21 @@
+.ops,.ops-grid,.ops form,.ops label,.ops-row{display:grid;gap:16px;min-width:0}
+.ops-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ops .mg-card{padding:clamp(16px,2vw,26px);min-width:0}
+.ops h2,.ops-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ops h2{font-size:18px;margin:0 0 12px}
+.ops h2 svg,.ops-line b{color:var(--mg-accent)}
+.ops p,.ops small{color:var(--mg-muted);display:block;line-height:1.6;font-size:13px}
+.ops-balance{border-radius:14px;background:linear-gradient(110deg,#ff704421,transparent);padding:17px;margin:14px 0}
+.ops-balance strong{font-size:27px;font-variant-numeric:tabular-nums}
+.ops label{font-weight:600;font-size:13px;gap:7px}
+.ops input,.ops select,.ops-search input{background:var(--mg-bg);color:var(--mg-text);border:1px solid var(--mg-border);width:100%;min-width:0;padding:11px;border-radius:10px}
+.ops-row{grid-template-columns:1fr 1fr}
+.ops form{margin-top:16px}
+.ops-line{justify-content:space-between}
+.ops-item{margin-top:15px;border-top:1px solid var(--mg-border);padding-top:14px;overflow-wrap:anywhere}
+.ops-search{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.ops-search input{width:auto;flex:1 1 150px}
+@media(max-width:900px){.ops-grid{grid-template-columns:1fr}}
+.mg-app .mg-seat.maintenance,.mg-seat-legend i.maintenance,.cv-seat-row button.maintenance,.cv-seat-legend i.maintenance{
+ background:repeating-linear-gradient(135deg,#594627,#594627 4px,#7d6233 4px,#7d6233 7px);
+ border:1px solid #d7af6e;color:#fff;opacity:1
+}
